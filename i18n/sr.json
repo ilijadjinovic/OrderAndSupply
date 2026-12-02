@@ -976,5 +976,19 @@
   "fiscal_vat_unknown": "{n} stavki nema prepoznatu stopu PDV-a — izaberite stopu u koloni PDV.",
   "fiscal_vat_ok": "PDV po računu: {vat} — poklapa se sa stavkama",
   "fiscal_vat_diff": "PDV po računu: {reported}, po stavkama: {computed}",
-  "fiscal_badge": "fiskalni račun"
+  "fiscal_badge": "fiskalni račun",
+  "flow_title": "Tok narudžbine",
+  "flow_created": "Kreirana",
+  "flow_assigned": "Dodeljena isporučiocu",
+  "flow_accepted": "Prihvaćena i u nabavci",
+  "flow_purchase_done": "Nabavka završena",
+  "flow_delivery_started": "Isporuka počela",
+  "flow_delivered": "Isporučena",
+  "flow_closed": "Zatvorena",
+  "flow_rejected": "Odbijena",
+  "flow_total": "Ukupno od kreiranja",
+  "flow_approx_hint": "Približno vreme, izvedeno iz nabavki i isporuka (stara narudžbina)",
+  "flow_dur_d": "d",
+  "flow_dur_h": "č",
+  "flow_dur_min": "min"
 }

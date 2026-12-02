@@ -1,3 +1,4 @@
+import { resolveFlowTimes, toMs, flowBtnHtml, openFlowModal } from "./order-timeline.js";
 import { requireAuth } from "./auth.js";
 import { renderNav } from "./nav.js";
 import { loadLang, t, currentLang } from "./i18n.js";
@@ -148,9 +149,17 @@ function orderDetailHtml(r) {
   return itemsHtml + financeHtml;
 }
 
+// Vremena statusa za izveštaj: sa same narudžbine, uz dopunu iz nabavki (stare narudžbine); isporuka za stare dolazi iz dopune (backfill).
+function flowTimes(r) {
+  const x = resolveFlowTimes(r, { purchases: r.purchases || [] });
+  return { accepted: x.acceptedAt, purchaseDone: x.purchaseFinishedAt, delivered: x.deliveredAt, closed: r.status === "zatvorena" ? toMs(r.closedAt || r.confirmedAt || r.updatedAt) : null };
+}
+const fmtMs = (ms) => (ms ? formatDate(new Date(ms)) : "—");
+const FLOW_EXPORT = (r) => { const f = flowTimes(r); return { [t("flow_accepted")]: fmtMs(f.accepted), [t("flow_purchase_done")]: fmtMs(f.purchaseDone), [t("flow_delivered")]: fmtMs(f.delivered), [t("flow_closed")]: fmtMs(f.closed) }; };
+
 function renderOrdersTab() {
   const body = document.getElementById("orders-body");
-  if (!filteredRows.length) { body.innerHTML = `<tr class="empty-row"><td colspan="8">${t("no_orders_for_filters")}</td></tr>`; return; }
+  if (!filteredRows.length) { body.innerHTML = `<tr class="empty-row"><td colspan="13">${t("no_orders_for_filters")}</td></tr>`; return; }
   const detailed = document.getElementById("f-detailed").checked;
   body.innerHTML = filteredRows.map((r) => `
     <tr class="rep-order-row" data-id="${r.id}">
@@ -162,8 +171,10 @@ function renderOrdersTab() {
       <td><span class="badge ${badgeClassForStatus(r.status)}">${escapeHtml(statusLabel(r.status))}</span></td>
       <td>${r.itemCount ?? (r.items || []).length}</td>
       <td>${r.total > 0 ? `<strong>${fmtAmount(r.total)}</strong>` : "—"}</td>
+      ${(() => { const f = flowTimes(r); return [f.accepted, f.purchaseDone, f.delivered, f.closed].map((ms) => `<td>${fmtMs(ms)}</td>`).join(""); })()}
+      <td class="flow-col">${flowBtnHtml(r.id)}</td>
     </tr>
-    ${detailed ? `<tr class="rep-detail-row"><td colspan="8">${orderDetailHtml(r)}</td></tr>` : ""}
+    ${detailed ? `<tr class="rep-detail-row"><td colspan="13">${orderDetailHtml(r)}</td></tr>` : ""}
   `).join("");
 }
 
@@ -177,13 +188,17 @@ const COL = {
   total: { head: () => t("export_col_total_amount"), money: true, html: (o) => (o.r.total > 0 ? `<strong>${fmtAmount(o.r.total)}</strong>` : "—"), text: (o) => o.r.total.toFixed(2) },
   paid: { head: () => t("report_col_paid_to_supplier"), money: true, html: (o) => (o.amount > 0 ? `<strong>${fmtAmount(o.amount)}</strong>` : "—"), text: (o) => o.amount.toFixed(2) },
   qty: { head: () => t("quantity"), html: (o, a) => `<strong>${fmtQty(o.quantity, currentLang === "en" ? "en-GB" : "sr-RS")}</strong> ${escapeHtml(a.unit || "")}`, text: (o) => o.quantity },
+  accepted: { head: () => t("flow_accepted"), html: (o) => fmtMs(flowTimes(o.r).accepted), text: (o) => fmtMs(flowTimes(o.r).accepted) },
+  purchaseDone: { head: () => t("flow_purchase_done"), html: (o) => fmtMs(flowTimes(o.r).purchaseDone), text: (o) => fmtMs(flowTimes(o.r).purchaseDone) },
+  delivered: { head: () => t("flow_delivered"), html: (o) => fmtMs(flowTimes(o.r).delivered), text: (o) => fmtMs(flowTimes(o.r).delivered) },
+  closed: { head: () => t("flow_closed"), html: (o) => fmtMs(flowTimes(o.r).closed), text: (o) => fmtMs(flowTimes(o.r).closed) },
   unit: { head: () => t("unit"), exportOnly: true, text: (o, a) => a.unit || "—" },
 };
 const DRILL_COLS = {
-  narucioci: ["number", "date", "isporucilac", "status", "total"],
-  isporucioci: ["number", "date", "narucilac", "status", "total"],
-  suppliers: ["number", "date", "narucilac", "isporucilac", "status", "paid"],
-  items: ["number", "date", "narucilac", "isporucilac", "status", "qty", "unit"],
+  narucioci: ["number", "date", "isporucilac", "status", "accepted", "purchaseDone", "delivered", "closed", "total"],
+  isporucioci: ["number", "date", "narucilac", "status", "accepted", "purchaseDone", "delivered", "closed", "total"],
+  suppliers: ["number", "date", "narucilac", "isporucilac", "status", "accepted", "purchaseDone", "delivered", "closed", "paid"],
+  items: ["number", "date", "narucilac", "isporucilac", "status", "accepted", "purchaseDone", "delivered", "closed", "qty", "unit"],
 };
 const CHEV = `<span class="rep-chevron" aria-hidden="true">▸</span>`;
 
@@ -323,6 +338,7 @@ function detailedOrderRows() {
       [t("requested_by_meta_label")]: r.requestedByName || "—",
       [t("role_isporucilac")]: r.assignedToName || "—",
       [t("status")]: statusLabel(r.status),
+      ...FLOW_EXPORT(r),
     };
     const amountKey = `${t("export_col_total_amount")} (${currency})`;
     const items = r.items || [];
@@ -368,6 +384,7 @@ function rowsForExport(view) {
       [t("status")]: statusLabel(r.status),
       [t("export_col_item_count")]: r.itemCount ?? (r.items || []).length,
       [`${t("export_col_total_amount")} (${currency})`]: r.total.toFixed(2),
+      ...FLOW_EXPORT(r),
     }));
   }
   if (view === "narucioci") {
@@ -463,3 +480,11 @@ document.getElementById("reset-filters-btn").addEventListener("click", () => {
   document.getElementById(id).addEventListener("change", applyFiltersAndRender);
 });
 document.getElementById("f-requested-by").addEventListener("input", applyFiltersAndRender);
+
+// Dugme "Tok narudžbine" (🕒) na kraju reda u tabu "Po narudžbenicama"
+document.getElementById("orders-body").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-flow]");
+  if (!b) return;
+  const r = filteredRows.find((x) => x.id === b.dataset.flow);
+  if (r) openFlowModal(companyId, r);
+});

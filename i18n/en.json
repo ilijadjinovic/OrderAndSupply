@@ -976,5 +976,19 @@
   "fiscal_vat_unknown": "{n} items have no recognised VAT rate — choose the rate in the VAT column.",
   "fiscal_vat_ok": "VAT on the receipt: {vat} — matches the items",
   "fiscal_vat_diff": "VAT on the receipt: {reported}, by items: {computed}",
-  "fiscal_badge": "fiscal receipt"
+  "fiscal_badge": "fiscal receipt",
+  "flow_title": "Order flow",
+  "flow_created": "Created",
+  "flow_assigned": "Assigned to fulfiller",
+  "flow_accepted": "Accepted and in purchase",
+  "flow_purchase_done": "Purchase finished",
+  "flow_delivery_started": "Delivery started",
+  "flow_delivered": "Delivered",
+  "flow_closed": "Closed",
+  "flow_rejected": "Rejected",
+  "flow_total": "Total since creation",
+  "flow_approx_hint": "Approximate time derived from purchases and deliveries (older order)",
+  "flow_dur_d": "d",
+  "flow_dur_h": "h",
+  "flow_dur_min": "min"
 }

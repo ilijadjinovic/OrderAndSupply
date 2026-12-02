@@ -5,7 +5,8 @@
 import { requireAuth } from "./auth.js";
 import { renderNav } from "./nav.js";
 import { loadLang, t } from "./i18n.js";
-import { db, collection, getDocs, query, orderBy, limit, startAfter, writeBatch } from "./firebase-init.js";
+import { db, collection, getDocs, query, orderBy, limit, startAfter, writeBatch, Timestamp } from "./firebase-init.js";
+import { resolveFlowTimes } from "./order-timeline.js";
 import { getOrderItems, getOrderDeliveryLocations } from "./orders.js";
 import { buildSearchFields, CLOSED_STATUSES } from "./dash-logic.js";
 import { ROLES } from "./utils.js";
@@ -52,6 +53,14 @@ requireAuth([ROLES.ADMIN], (user, profile) => {
             const [pu, it] = await Promise.all([getOrderPurchases(profile.companyId, d.id), getOrderItems(profile.companyId, d.id)]);
             upd.invoiceStatus = computeInvoiceStatus(pu, it);
             upd.invoicedTotal = Math.round(pu.reduce((s, p) => s + (Number(p.paidAmount) || 0), 0) * 100) / 100;
+          }
+          // Tok narudžbine: vremena koja stare narudžbine nemaju (izvode se iz nabavki i lokacija isporuke)
+          if (!o.acceptedAt || !o.purchaseFinishedAt || !o.deliveryStartedAt || !o.deliveredAt) {
+            const [pu2, lo2] = await Promise.all([getOrderPurchases(profile.companyId, d.id), getOrderDeliveryLocations(profile.companyId, d.id)]);
+            const fx = resolveFlowTimes(o, { purchases: pu2, locations: lo2 });
+            for (const [field, ms] of [["acceptedAt", fx.acceptedAt], ["purchaseFinishedAt", fx.purchaseFinishedAt], ["deliveryStartedAt", fx.deliveryStartedAt], ["deliveredAt", fx.deliveredAt]]) {
+              if (!o[field] && ms) upd[field] = Timestamp.fromMillis(ms);
+            }
           }
           done++;
           if (Object.keys(upd).length) {

@@ -1,3 +1,4 @@
+import { flowBtnHtml, openFlowModal } from "./order-timeline.js";
 import { requireAuth } from "./auth.js";
 import { renderNav } from "./nav.js";
 import { loadLang, t, currentLang } from "./i18n.js";
@@ -259,13 +260,13 @@ function renderOrdersTable() {
   attachOrderItemsPopover(body, { companyId: adminCompanyId, getOrder: (id) => D.list.find((o) => o.id === id) });
   D.list = getPool();
   if (!D.gotOpen || !D.gotToday || (inAllMode() && !D.gotPage) || (searchTerm && D.searchLoading)) {
-    body.innerHTML = `<tr class="empty-row"><td colspan="7">${t(searchTerm && D.searchLoading ? "dash_search_loading" : "loading_ellipsis")}</td></tr>`;
+    body.innerHTML = `<tr class="empty-row"><td colspan="8">${t(searchTerm && D.searchLoading ? "dash_search_loading" : "loading_ellipsis")}</td></tr>`;
     return;
   }
   const orders = inAllMode() ? D.list : D.list.slice(0, D.visible); // u prikazu "sve" ture dolaze iz baze
   if (!orders.length) {
     const msg = activeFilter || searchTerm ? t("no_orders_for_filter") : t("no_orders");
-    body.innerHTML = `<tr class="empty-row"><td colspan="7">${msg}</td></tr>`;
+    body.innerHTML = `<tr class="empty-row"><td colspan="8">${msg}</td></tr>`;
     return;
   }
   body.innerHTML = orders.map((o) => `
@@ -277,12 +278,15 @@ function renderOrdersTable() {
       <td><span class="badge ${badgeClassForStatus(o.status)}">${statusLabel(o.status)}</span>${isAwaitingInvoice(o) ? `<span class="badge badge-amber" title="${escapeHtml(t("awaiting_invoice_hint"))}">${t("awaiting_invoice_badge")}</span>` : ""}</td>
       <td>${formatDate(o.createdAt)}</td>
       <td>${o.status === "zatvorena" && (o.closedAt || o.updatedAt) ? formatDate(o.closedAt || o.updatedAt) : t("not_closed_yet")}</td>
+      <td class="flow-col">${flowBtnHtml(o.id)}</td>
     </tr>
   `).join("");
 
   body.querySelectorAll(".row-link").forEach((row) => {
     row.addEventListener("click", (e) => {
       if (e.target.closest("[data-items-btn]")) return;
+      const fb = e.target.closest("[data-flow]");
+      if (fb) { const fo = D.list.find((o) => o.id === fb.dataset.flow); if (fo) openFlowModal(adminCompanyId, fo); return; }
       window.location.href = `./order-detail.html?order=${row.dataset.id}`; });
   });
 }

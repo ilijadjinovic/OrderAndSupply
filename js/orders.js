@@ -315,8 +315,12 @@ export async function rejectOrder(companyId, orderId, { reason, actorUid, actorN
 }
 
 // --- Generički prelazak statusa (koristi se za u_nabavci, zavrsena_nabavka, u_isporuci, isporucena) ---
+// Vreme prelaska se upisuje na samu narudžbinu (za "Tok narudžbine" i izveštaje): kraj nabavke, početak i kraj isporuke.
+const STATUS_TIME_FIELD = { [ORDER_STATUS.ZAVRSENA_NABAVKA]: "purchaseFinishedAt", [ORDER_STATUS.U_ISPORUCI]: "deliveryStartedAt", [ORDER_STATUS.ISPORUCENA]: "deliveredAt" };
+
 export async function setOrderStatus(companyId, orderId, status, { actorName, actorUid, extra = {} } = {}) {
-  await updateDoc(doc(db, "companies", companyId, "orders", orderId), { status, updatedAt: serverTimestamp(), ...extra });
+  const timeField = STATUS_TIME_FIELD[status];
+  await updateDoc(doc(db, "companies", companyId, "orders", orderId), { status, updatedAt: serverTimestamp(), ...(timeField ? { [timeField]: serverTimestamp() } : {}), ...extra });
   await logAudit(companyId, { action: "order_status_changed", entity: "Orders", entityId: orderId, actorUid, actorName, details: statusLabel(status) });
 }
 

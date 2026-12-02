@@ -1,3 +1,4 @@
+import { flowHtml } from "./order-timeline.js";
 import { requireAuth } from "./auth.js";
 import { renderNav } from "./nav.js";
 import { loadLang, t, currentLang } from "./i18n.js";
@@ -108,6 +109,7 @@ function renderAll() {
   if (!order) return;
   renderHeader();
   renderStatusTrack();
+  renderFlowPanel();
   renderActionBar();
   renderDeleteZone();
   renderItemsTable();
@@ -116,6 +118,12 @@ function renderAll() {
   renderDeliveryPanel();
   renderReceiptPanel();
   renderQrPanel();
+}
+
+// ---------------------------------------------------------------- TOK NARUDŽBINE
+function renderFlowPanel() {
+  const host = document.getElementById("flow-body");
+  if (host) host.innerHTML = flowHtml(order, { purchases, locations: deliveryLocations });
 }
 
 // ---------------------------------------------------------------- HEADER

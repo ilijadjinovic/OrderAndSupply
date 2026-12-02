@@ -9,6 +9,7 @@
 // broj iz baze. "Prikazano X od Y": Y je uvek ukupno za trenutni kriterijum (nema filtera =
 // sve narudžbine korisnika; kartica/pretraga = broj koji odgovara tom filteru).
 // ============================================================================
+import { flowBtnHtml, openFlowModal } from "./order-timeline.js";
 import { t } from "./i18n.js";
 import { attachOrderItemsPopover } from "./order-items-popover.js";
 import { initDatepickers, getISO, setISO } from "./datepicker.js";
@@ -175,23 +176,23 @@ export function createDashboard(cfg) {
 
   // ---- Tabela --------------------------------------------------------------
   function renderHead() {
-    head.innerHTML = `<tr>${cfg.columns.map((c) => `<th class="${c.cls || ""}">${t(c.headKey)}</th>`).join("")}</tr>`;
+    head.innerHTML = `<tr>${cfg.columns.map((c) => `<th class="${c.cls || ""}">${t(c.headKey)}</th>`).join("")}<th class="flow-col"></th></tr>`;
   }
 
   function renderTable() {
     S.list = getPool();
     if (S.searching && S.searchLoading) {
-      body.innerHTML = `<tr class="empty-row"><td colspan="${cfg.columns.length}">${t("dash_search_loading")}</td></tr>`;
+      body.innerHTML = `<tr class="empty-row"><td colspan="${cfg.columns.length + 1}">${t("dash_search_loading")}</td></tr>`;
       return;
     }
     if (!S.gotOpen || !S.gotToday || (inAllMode() && !S.gotPage)) {
-      body.innerHTML = `<tr class="empty-row"><td colspan="${cfg.columns.length}">${t("loading_ellipsis")}</td></tr>`;
+      body.innerHTML = `<tr class="empty-row"><td colspan="${cfg.columns.length + 1}">${t("loading_ellipsis")}</td></tr>`;
       return;
     }
     const shown = inAllMode() ? S.list : S.list.slice(0, S.visible); // u prikazu "sve" ture dolaze iz baze
     if (!shown.length) {
       const key = S.searching ? "dash_no_search_results" : (S.filter !== "all" ? "no_orders_for_filter" : (cfg.emptyKey || "no_orders_yet"));
-      body.innerHTML = `<tr class="empty-row"><td colspan="${cfg.columns.length}">${t(key)}</td></tr>`;
+      body.innerHTML = `<tr class="empty-row"><td colspan="${cfg.columns.length + 1}">${t(key)}</td></tr>`;
       return;
     }
     const ctx = { now: S.now };
@@ -201,13 +202,14 @@ export function createDashboard(cfg) {
     const attn = grouped ? shown.map((o) => cfg.isAttention(o, S.now)) : [];
     const lastAttn = grouped ? attn.lastIndexOf(true) : -1;
     const hasOthers = lastAttn >= 0 && S.list.some((o) => !cfg.isAttention(o, S.now));
-    const groupRow = (cls, key) => `<tr class="group-row ${cls}"><td colspan="${cfg.columns.length}"><span class="group-label">${t(key)}</span></td></tr>`;
+    const groupRow = (cls, key) => `<tr class="group-row ${cls}"><td colspan="${cfg.columns.length + 1}"><span class="group-label">${t(key)}</span></td></tr>`;
     const html = [];
     shown.forEach((o, i) => {
       if (i === 0 && attn[0]) html.push(groupRow("attn", "dash_group_attention"));
       const cls = [cfg.rowClass ? cfg.rowClass(o) : "", attn[i] ? "row-attention" : "", i === lastAttn && hasOthers ? "row-attention-last" : ""].filter(Boolean).join(" ");
       html.push(`<tr class="row-link ${cls}" data-id="${escapeHtml(o.id)}" tabindex="0">
         ${cfg.columns.map((c) => `<td class="${c.cls || ""}">${c.render(o, ctx)}</td>`).join("")}
+        <td class="flow-col">${flowBtnHtml(o.id)}</td>
       </tr>`);
       if (i === lastAttn && hasOthers && i < shown.length - 1) html.push(groupRow("", "dash_group_other"));
     });
@@ -393,6 +395,13 @@ export function createDashboard(cfg) {
 
     const openDetails = (row) => { window.location.href = `./order-detail.html?order=${row.dataset.id}`; };
     body.addEventListener("click", async (e) => {
+      const flowBtn = e.target.closest("[data-flow]");
+      if (flowBtn) {
+        e.stopPropagation();
+        const fo = S.list.find((o) => o.id === flowBtn.dataset.flow);
+        if (fo) openFlowModal(cfg.companyId, fo);
+        return;
+      }
       const btn = e.target.closest("[data-action]");
       if (btn) {
         e.stopPropagation();
