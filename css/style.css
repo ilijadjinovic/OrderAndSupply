@@ -722,7 +722,7 @@ select.field-error, select.field-error:focus { border-color: var(--color-danger)
 .mbar-value { text-align: right; font-weight: 700; }
 
 /* Tok narudžbine (js/order-timeline.js) */
-.flow-col { width: 1%; white-space: nowrap; text-align: right; }
+.flow-col { white-space: nowrap; text-align: right; }
 .flow-panel > summary { cursor: pointer; list-style: none; }
 .flow-panel > summary::-webkit-details-marker { display: none; }
 .flow-panel > summary::before { content: "▸ "; }
