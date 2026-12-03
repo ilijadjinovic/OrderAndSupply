@@ -121,6 +121,7 @@
   "closed_label": "Closed",
   "not_closed_yet": "—",
   "showing_filter_label": "Showing",
+  "orders_on_day": "Orders created on {date}",
   "show_all_orders_btn": "✕ Show all",
   "not_assigned": "not assigned",
   "loading_ellipsis": "Loading...",

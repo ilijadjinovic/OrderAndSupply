@@ -121,6 +121,7 @@
   "closed_label": "Zatvorena",
   "not_closed_yet": "—",
   "showing_filter_label": "Prikazano",
+  "orders_on_day": "Narudžbine kreirane {date}",
   "show_all_orders_btn": "✕ Prikaži sve",
   "not_assigned": "nije dodeljen",
   "loading_ellipsis": "Učitavanje...",
