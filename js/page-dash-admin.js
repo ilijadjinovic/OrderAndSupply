@@ -26,6 +26,8 @@ const D = {
   avgMs: null, // prosečno vreme obrade svih narudžbina (agregacija u bazi)
 };
 let chartOrders = []; // narudžbine iz poslednjih 14 dana (poseban upit — tačne brojke i kad ih ima više od 200)
+let gotChart = false;
+let activeDay = null; // null | "YYYY-MM-DD" — izabran stubić na grafikonu (narudžbine kreirane tog dana)
 let activeFilter = null; // null (bez filtera) | "active" | "late" | "in_purchase" | "finished_today"
 let searchTerm = "";
 
@@ -48,13 +50,19 @@ const FILTERS = {
 const byId = (...lists) => { const m = new Map(); lists.forEach((l) => l.forEach((o) => m.set(o.id, o))); return m; };
 const base = () => Array.from(byId(D.invoice, D.today, D.open).values());       // za kartice i filtere
 const liveMap = () => byId(D.pages, D.invoice, D.today, D.open);                  // novije verzije pobeđuju
-const inAllMode = () => !searchTerm && !activeFilter;
+const inAllMode = () => !searchTerm && !activeFilter && !activeDay;
+const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const createdDayKey = (o) => { const d = o.createdAt?.toDate?.(); return d ? dayKey(d) : null; };
 const floorMs = () => (D.exhausted ? -Infinity : (toMillis(D.cursor?.data?.().createdAt) ?? Infinity));
 
 function getPool() {
   if (searchTerm) {
     const live = liveMap();
     return D.searchResults.map((o) => live.get(o.id) || o).sort(compareByCreatedDesc);
+  }
+  if (activeDay) { // isti skup narudžbina koji grafikon broji za taj dan (uživo)
+    const live = liveMap();
+    return chartOrders.filter((o) => createdDayKey(o) === activeDay).map((o) => live.get(o.id) || o).sort(compareByCreatedDesc);
   }
   if (activeFilter) return base().filter(FILTERS[activeFilter].predicate).sort(compareByCreatedDesc);
   return allViewList(Array.from(liveMap().values()), { floorMs: floorMs(), compare: () => () => 0 });
@@ -159,7 +167,9 @@ requireAuth([ROLES.ADMIN], (user, profile) => {
   chartSince.setHours(0, 0, 0, 0);
   listenOrdersSince(companyId, chartSince, (orders) => {
     chartOrders = orders;
+    gotChart = true;
     renderChart(chartOrders);
+    if (activeDay) refresh(); // lista izabranog dana prati promene uživo
   }, (err) => console.error("Grafikon narudžbina:", err));
 
   // Kašnjenje zavisi od vremena — preračunaj brojke svakog minuta (bez čitanja iz baze)
@@ -182,12 +192,13 @@ function refresh() {
 document.getElementById("order-search").addEventListener("input", debounce((e) => {
   searchTerm = e.target.value.trim().toLowerCase();
   D.visible = PAGE_SIZE;
-  if (searchTerm) activeFilter = null; // pretraga ide preko cele istorije, pa se ne meša sa karticom
+  if (searchTerm) { activeFilter = null; activeDay = null; renderChart(chartOrders); } // pretraga ide preko cele istorije, pa se ne meša sa karticom ni sa stubićem
   runSearch();
 }, 250));
 
 function selectFilter(key) {
   activeFilter = activeFilter === key ? null : key; // drugi klik na istu karticu ukida filter
+  if (activeFilter && activeDay) { activeDay = null; renderChart(chartOrders); } // kartica i stubić se ne mešaju
   D.visible = PAGE_SIZE;
   if (activeFilter && searchTerm) { // kartica ima prednost: briše se pretraga
     searchTerm = ""; document.getElementById("order-search").value = ""; D.searchSeq++; D.searchLoading = false;
@@ -195,8 +206,30 @@ function selectFilter(key) {
   refresh();
 }
 
+// Klik na stubić grafikona: prikaži narudžbine kreirane tog dana; drugi klik na isti stubić ukida filter.
+function selectDay(key) {
+  activeDay = activeDay === key ? null : key;
+  D.visible = PAGE_SIZE;
+  if (activeDay) {
+    activeFilter = null;
+    if (searchTerm) { searchTerm = ""; document.getElementById("order-search").value = ""; D.searchSeq++; D.searchLoading = false; }
+  }
+  renderChart(chartOrders);
+  refresh();
+  if (activeDay) document.getElementById("orders-body")?.closest(".panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
 function renderFilterChip() {
   const host = document.getElementById("filter-chip");
+  if (activeDay) {
+    const [y, m, d] = activeDay.split("-");
+    host.innerHTML = `
+      <span class="muted" style="font-size:13px;">${t("showing_filter_label")}: <strong>${t("orders_on_day", { date: `${d}.${m}.${y}.` })}</strong></span>
+      <button type="button" class="btn btn-sm btn-ghost" id="reset-filter-btn">${t("show_all_orders_btn")}</button>
+    `;
+    document.getElementById("reset-filter-btn").addEventListener("click", () => selectDay(activeDay));
+    return;
+  }
   if (!activeFilter) { host.innerHTML = ""; return; }
   host.innerHTML = `
     <span class="muted" style="font-size:13px;">${t("showing_filter_label")}: <strong>${t(FILTERS[activeFilter].labelKey)}</strong></span>
@@ -233,15 +266,32 @@ function renderChart(orders) {
     const d = new Date(); d.setDate(d.getDate() - (13 - i));
     return d;
   });
-  const counts = days.map((d) => orders.filter((o) => o.createdAt?.toDate?.().toDateString() === d.toDateString()).length);
+  const counts = days.map((d) => orders.filter((o) => createdDayKey(o) === dayKey(d)).length);
   const max = Math.max(1, ...counts);
-  document.getElementById("chart-orders").innerHTML = days.map((d, i) => `
-    <div title="${d.toLocaleDateString(currentLang === 'en' ? 'en-GB' : 'sr-RS')}: ${counts[i]}" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;">
+  const host = document.getElementById("chart-orders");
+  host.innerHTML = days.map((d, i) => {
+    const key = dayKey(d);
+    const clickable = counts[i] > 0; // prazan dan nema šta da prikaže
+    const selected = activeDay === key;
+    const dim = activeDay && !selected ? "opacity:.45;" : "";
+    return `
+    <div ${clickable ? `data-day="${key}" role="button" tabindex="0" aria-pressed="${selected}"` : ""} title="${d.toLocaleDateString(currentLang === 'en' ? 'en-GB' : 'sr-RS')}: ${counts[i]}" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;${clickable ? "cursor:pointer;" : ""}${dim}">
       <span style="font-size:10px;font-weight:700;color:var(--color-text);margin-bottom:3px;">${counts[i] || ""}</span>
-      <div style="width:70%;background:var(--color-primary);border-radius:4px 4px 0 0;height:${(counts[i] / max) * 85}%;min-height:${counts[i] ? 4 : 2}px;"></div>
-      <span style="font-size:10px;color:var(--color-text-muted);margin-top:4px;">${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.</span>
-    </div>
-  `).join("");
+      <div style="width:70%;background:var(--color-primary);border-radius:4px 4px 0 0;height:${(counts[i] / max) * 85}%;min-height:${counts[i] ? 4 : 2}px;${selected ? "outline:2px solid var(--color-text);outline-offset:1px;" : ""}"></div>
+      <span style="font-size:10px;color:var(--color-text-muted);margin-top:4px;${selected ? "font-weight:700;color:var(--color-text);" : ""}">${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.</span>
+    </div>`;
+  }).join("");
+}
+
+// Jedan slušalac na grafikonu (delegacija) — preživljava ponovno iscrtavanje.
+{
+  const host = document.getElementById("chart-orders");
+  host.addEventListener("click", (e) => { const col = e.target.closest("[data-day]"); if (col) selectDay(col.dataset.day); });
+  host.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const col = e.target.closest("[data-day]");
+    if (col) { e.preventDefault(); selectDay(col.dataset.day); }
+  });
 }
 
 // Tačne vrednosti za celu firmu (ne za poslednjih 200 narudžbina):
@@ -259,13 +309,13 @@ function renderOrdersTable() {
   const body = document.getElementById("orders-body");
   attachOrderItemsPopover(body, { companyId: adminCompanyId, getOrder: (id) => D.list.find((o) => o.id === id) });
   D.list = getPool();
-  if (!D.gotOpen || !D.gotToday || (inAllMode() && !D.gotPage) || (searchTerm && D.searchLoading)) {
+  if (!D.gotOpen || !D.gotToday || (inAllMode() && !D.gotPage) || (activeDay && !gotChart) || (searchTerm && D.searchLoading)) {
     body.innerHTML = `<tr class="empty-row"><td colspan="8">${t(searchTerm && D.searchLoading ? "dash_search_loading" : "loading_ellipsis")}</td></tr>`;
     return;
   }
   const orders = inAllMode() ? D.list : D.list.slice(0, D.visible); // u prikazu "sve" ture dolaze iz baze
   if (!orders.length) {
-    const msg = activeFilter || searchTerm ? t("no_orders_for_filter") : t("no_orders");
+    const msg = activeFilter || activeDay || searchTerm ? t("no_orders_for_filter") : t("no_orders");
     body.innerHTML = `<tr class="empty-row"><td colspan="8">${msg}</td></tr>`;
     return;
   }
@@ -300,7 +350,7 @@ function renderPager() {
   const shown = all ? inList : Math.min(D.visible, inList);
   const total = all ? Math.max(D.total ?? 0, inList) : inList;
   const canMore = all ? !D.exhausted : D.visible < inList;
-  const loading = !D.gotOpen || !D.gotToday || (all && !D.gotPage) || (searchTerm && D.searchLoading);
+  const loading = !D.gotOpen || !D.gotToday || (all && !D.gotPage) || (activeDay && !gotChart) || (searchTerm && D.searchLoading);
   if (loading || (!total && !canMore)) { host.innerHTML = ""; return; }
   const totalText = all && D.total == null ? "…" : total;
   const capped = searchTerm && D.searchCapped ? ` <span class="muted">${t("dash_search_capped_admin")}</span>` : "";
