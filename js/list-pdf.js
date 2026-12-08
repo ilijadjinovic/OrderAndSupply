@@ -6,7 +6,7 @@
 // ostaju ispravni i tekst ostaje selektabilan/pretraživ.
 // ============================================================================
 import { formatDate } from "./utils.js";
-import { t, currentLang } from "./i18n.js";
+import { t, currentLang, localeFor } from "./i18n.js";
 
 function loadScript(src) {
   return new Promise((resolve, reject) => {
@@ -60,7 +60,7 @@ function drawPageNumbers(pdf) {
 
 function drawFooter(pdf) {
   const pageCount = pdf.internal.getNumberOfPages();
-  const locale = currentLang === "en" ? "en-GB" : "sr-RS";
+  const locale = localeFor(currentLang);
   const generatedAt = new Date().toLocaleString(locale, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
   for (let p = 1; p <= pageCount; p++) {
     pdf.setPage(p);
@@ -104,7 +104,7 @@ function drawHeader(pdf, company, title, count) {
   pdf.setFontSize(9);
   pdf.setTextColor(85);
   pdf.text(`${t("pdf_total_count_label")}: ${count}`, M + PW, y - 4, { align: "right" });
-  const locale = currentLang === "en" ? "en-GB" : "sr-RS";
+  const locale = localeFor(currentLang);
   const dateStr = new Date().toLocaleDateString(locale, { day: "2-digit", month: "2-digit", year: "numeric" });
   pdf.text(`${t("pdf_generated_on_label")}: ${dateStr}`, M + PW, y, { align: "right" });
 

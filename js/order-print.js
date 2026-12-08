@@ -17,7 +17,7 @@ import { formatDate } from "./utils.js";
 import { getSupplierLocations } from "./suppliers.js";
 import { getOrderDeliveryLocations } from "./orders.js";
 import { groupItemsBySupplier } from "./report-logic.js";
-import { t, currentLang } from "./i18n.js";
+import { t, currentLang, localeFor } from "./i18n.js";
 
 function loadScript(src) {
   return new Promise((resolve, reject) => {
@@ -73,14 +73,14 @@ function drawPageNumbers(pdf) {
 }
 
 function fmtAmount(n, currency) {
-  const locale = currentLang === "en" ? "en-GB" : "sr-RS";
+  const locale = localeFor(currentLang);
   return `${(Number(n) || 0).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
 }
 function fmtIsoDate(isoStr) {
   if (!isoStr) return "—";
   const d = new Date(isoStr + "T00:00:00");
   if (isNaN(d)) return String(isoStr);
-  const locale = currentLang === "en" ? "en-GB" : "sr-RS";
+  const locale = localeFor(currentLang);
   return d.toLocaleDateString(locale, { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
@@ -352,7 +352,7 @@ function drawSignatures(pdf, y) {
 
 function drawFooter(pdf, y) {
   y = checkPageBreak(pdf, y, 6);
-  const locale = currentLang === "en" ? "en-GB" : "sr-RS";
+  const locale = localeFor(currentLang);
   const generatedAt = new Date().toLocaleString(locale, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
   pdf.setFont(REPORT_FONT, "normal");
   pdf.setFontSize(7.5);

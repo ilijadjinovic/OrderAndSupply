@@ -1,7 +1,7 @@
 import { resolveFlowTimes, toMs, flowBtnHtml, openFlowModal } from "./order-timeline.js";
 import { requireAuth } from "./auth.js";
 import { renderNav } from "./nav.js";
-import { loadLang, t, currentLang } from "./i18n.js";
+import { loadLang, t, currentLang, localeFor } from "./i18n.js";
 import { getSuppliers } from "./suppliers.js";
 import { getNarucioci, getIsporucioci } from "./users.js";
 import { getCompanySettings } from "./settings.js";
@@ -62,7 +62,7 @@ requireAuth([ROLES.ADMIN, ROLES.NARUCILAC], async (user, profile) => {
 });
 
 function fmtAmount(n) {
-  const locale = currentLang === "en" ? "en-GB" : "sr-RS";
+  const locale = localeFor(currentLang);
   return `${(Number(n) || 0).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
 }
 
@@ -114,7 +114,7 @@ function isoToDmy(iso) {
 // stavke po dobavljaču + finansijski pregled — isti sadržaj kao u PDF-u narudžbenice.
 function orderDetailHtml(r) {
   const groups = groupItemsBySupplier(r.items || []);
-  const locale = currentLang === "en" ? "en-GB" : "sr-RS";
+  const locale = localeFor(currentLang);
   const itemsHtml = groups.length ? groups.map((g) => `
     <div class="rep-detail-supplier">${t("supplier")}: ${escapeHtml(g.name)}</div>
     <table class="data-table rep-detail-table">
@@ -187,7 +187,7 @@ const COL = {
   status: { head: () => t("status"), html: (o) => `<span class="badge ${badgeClassForStatus(o.r.status)}">${escapeHtml(statusLabel(o.r.status))}</span>`, text: (o) => statusLabel(o.r.status) },
   total: { head: () => t("export_col_total_amount"), money: true, html: (o) => (o.r.total > 0 ? `<strong>${fmtAmount(o.r.total)}</strong>` : "—"), text: (o) => o.r.total.toFixed(2) },
   paid: { head: () => t("report_col_paid_to_supplier"), money: true, html: (o) => (o.amount > 0 ? `<strong>${fmtAmount(o.amount)}</strong>` : "—"), text: (o) => o.amount.toFixed(2) },
-  qty: { head: () => t("quantity"), html: (o, a) => `<strong>${fmtQty(o.quantity, currentLang === "en" ? "en-GB" : "sr-RS")}</strong> ${escapeHtml(a.unit || "")}`, text: (o) => o.quantity },
+  qty: { head: () => t("quantity"), html: (o, a) => `<strong>${fmtQty(o.quantity, localeFor(currentLang))}</strong> ${escapeHtml(a.unit || "")}`, text: (o) => o.quantity },
   accepted: { head: () => t("flow_accepted"), html: (o) => fmtMs(flowTimes(o.r).accepted), text: (o) => fmtMs(flowTimes(o.r).accepted) },
   purchaseDone: { head: () => t("flow_purchase_done"), html: (o) => fmtMs(flowTimes(o.r).purchaseDone), text: (o) => fmtMs(flowTimes(o.r).purchaseDone) },
   delivered: { head: () => t("flow_delivered"), html: (o) => fmtMs(flowTimes(o.r).delivered), text: (o) => fmtMs(flowTimes(o.r).delivered) },
@@ -243,7 +243,7 @@ function renderSuppliersTab() { renderAggTab("suppliers", "suppliers-body-report
 
 // --------------------------------------------------------------- PO ARTIKLIMA
 function renderItemsTab() {
-  const locale = currentLang === "en" ? "en-GB" : "sr-RS";
+  const locale = localeFor(currentLang);
   renderAggTab("items", "items-body", aggregateByItem(filteredRows), 5, (a) => `
       <td class="mono">${CHEV}${escapeHtml(a.code || "—")}${itemsInfoBtnHtml()}</td>
       <td>${escapeHtml(a.name)}</td>
@@ -258,7 +258,7 @@ attachReportPopovers({
   getAgg: (tab) => aggCache[tab],
   getSupplier: (id) => suppliersById.get(id),
   fmtAmount,
-  locale: () => (currentLang === "en" ? "en-GB" : "sr-RS"),
+  locale: () => (localeFor(currentLang)),
 });
 
 const TAB_BODY = { narucioci: "narucioci-body", isporucioci: "isporucioci-body", suppliers: "suppliers-body-report", items: "items-body" };

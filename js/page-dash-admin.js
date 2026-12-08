@@ -1,7 +1,7 @@
 import { flowBtnHtml, openFlowModal } from "./order-timeline.js";
 import { requireAuth } from "./auth.js";
 import { renderNav } from "./nav.js";
-import { loadLang, t, currentLang } from "./i18n.js";
+import { loadLang, t, currentLang, localeFor } from "./i18n.js";
 import {
   listenOrdersSince, listenOpenOrdersBy, listenRecentClosedBy, listenAwaitingInvoiceBy,
   getOrdersPageBy, countOrdersBy, searchOrdersByNumberPrefix, getAverageProcessingMs, getAllOrdersBy,
@@ -275,7 +275,7 @@ function renderChart(orders) {
     const selected = activeDay === key;
     const dim = activeDay && !selected ? "opacity:.45;" : "";
     return `
-    <div ${clickable ? `data-day="${key}" role="button" tabindex="0" aria-pressed="${selected}"` : ""} title="${d.toLocaleDateString(currentLang === 'en' ? 'en-GB' : 'sr-RS')}: ${counts[i]}" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;${clickable ? "cursor:pointer;" : ""}${dim}">
+    <div ${clickable ? `data-day="${key}" role="button" tabindex="0" aria-pressed="${selected}"` : ""} title="${d.toLocaleDateString(localeFor(currentLang))}: ${counts[i]}" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;${clickable ? "cursor:pointer;" : ""}${dim}">
       <span style="font-size:10px;font-weight:700;color:var(--color-text);margin-bottom:3px;">${counts[i] || ""}</span>
       <div style="width:70%;background:var(--color-primary);border-radius:4px 4px 0 0;height:${(counts[i] / max) * 85}%;min-height:${counts[i] ? 4 : 2}px;${selected ? "outline:2px solid var(--color-text);outline-offset:1px;" : ""}"></div>
       <span style="font-size:10px;color:var(--color-text-muted);margin-top:4px;${selected ? "font-weight:700;color:var(--color-text);" : ""}">${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.</span>

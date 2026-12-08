@@ -1,7 +1,7 @@
 import { flowHtml } from "./order-timeline.js";
 import { requireAuth } from "./auth.js";
 import { renderNav } from "./nav.js";
-import { loadLang, t, currentLang } from "./i18n.js";
+import { loadLang, t, currentLang, localeFor } from "./i18n.js";
 import {
   listenOrder, listenOrderItems, listenOrderPurchases, listenDeliveryLocations,
   acceptOrder, rejectOrder, setOrderStatus, confirmReceipt, createCarryOverOrder, deleteOrderItem, deleteOrder, assignOrder,
@@ -653,7 +653,7 @@ function renderFinancePanel() {
 function companyCurrency() { return companySettings?.currency || "RSD"; }
 function formatCurrency(amount) {
   const n = Number(amount) || 0;
-  const locale = currentLang === "en" ? "en-GB" : "sr-RS";
+  const locale = localeFor(currentLang);
   return `${n.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${companyCurrency()}`;
 }
 // Formatira datum u formatu YYYY-MM-DD (iz <input type="date">) u sr-RS prikaz — formatDateShort iz utils.js očekuje Firestore Timestamp
@@ -661,7 +661,7 @@ function formatDateShort2(isoDateStr) {
   if (!isoDateStr) return "—";
   const d = new Date(isoDateStr + "T00:00:00");
   if (isNaN(d)) return isoDateStr;
-  const locale = currentLang === "en" ? "en-GB" : "sr-RS";
+  const locale = localeFor(currentLang);
   return d.toLocaleDateString(locale, { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 

@@ -1,7 +1,7 @@
 // ============================================================================
 // UTILS — zajedničke pomoćne funkcije i konstante (vidi Poglavlje 2 i 3 spec.)
 // ============================================================================
-import { t, currentLang } from "./i18n.js";
+import { t, currentLang, localeFor } from "./i18n.js";
 
 export const ROLES = {
   MASTER_ADMIN: "master_admin",
@@ -92,14 +92,14 @@ export function normalizeQuantity(value, fallback = 1) {
 export function formatDate(ts) {
   if (!ts) return "—";
   const d = ts.toDate ? ts.toDate() : new Date(ts);
-  const locale = currentLang === "en" ? "en-GB" : "sr-RS";
+  const locale = localeFor(currentLang);
   return d.toLocaleString(locale, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
 export function formatDateShort(ts) {
   if (!ts) return "—";
   const d = ts.toDate ? ts.toDate() : new Date(ts);
-  const locale = currentLang === "en" ? "en-GB" : "sr-RS";
+  const locale = localeFor(currentLang);
   return d.toLocaleDateString(locale, { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 

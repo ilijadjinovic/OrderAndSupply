@@ -139,6 +139,7 @@ export function renderNav({ companyId, uid, profile }) {
       <div class="lang-toggle" id="lang-toggle" role="group" aria-label="${t("language_aria")}">
         <button type="button" class="lang-option" data-lang="sr">SR</button>
         <button type="button" class="lang-option" data-lang="en">EN</button>
+        <button type="button" class="lang-option" data-lang="de">DE</button>
       </div>
       <div class="notif-wrap">
         <button class="icon-btn" id="notif-btn" aria-label="${t("notifications_aria")}">🔔<span id="notif-dot" class="notif-dot hidden"></span></button>

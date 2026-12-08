@@ -4,7 +4,7 @@
 // narudžbinama (naknadni unos). Račun nema bar kod (faktura): unosi se ukupan iznos i PDV;
 // stavke sa cenama i usaglašavanje dolaze u sledećoj fazi.
 // ============================================================================
-import { t } from "./i18n.js";
+import { t, localeFor } from "./i18n.js";
 import { escapeHtml, toast } from "./utils.js";
 import { getISO, initDatepickers } from "./datepicker.js";
 import { addInvoice, updateInvoice, deleteInvoice, setPurchaseNoInvoice, saveInvoiceWithLines } from "./invoices.js";
@@ -16,7 +16,7 @@ import {
 const fmtDate = (iso, lang) => {
   if (!iso) return "—";
   const d = new Date(`${iso}T00:00:00`);
-  return isNaN(d) ? iso : d.toLocaleDateString(lang === "en" ? "en-GB" : "sr-RS", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return isNaN(d) ? iso : d.toLocaleDateString(localeFor(lang), { day: "2-digit", month: "2-digit", year: "numeric" });
 };
 
 // ctx: { companyId, orderId, uid, profile, canManage, currency, money(amount), lang,
@@ -54,15 +54,20 @@ export function invoiceBlockHtml(purchase, invoices, ctx) {
   const noInvoiceNote = empty && purchase.noInvoice;
   return `
     <div class="invoices-block" data-purchase="${purchase.id}" style="margin-top:14px;padding-top:10px;border-top:1px dashed var(--line);">
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;">
+      <div class="inv-head">
         <strong>🧾 ${t("invoices_title")}</strong>
         ${empty && !noInvoiceNote ? `<span class="badge badge-amber">${t("awaiting_invoice_badge")}</span>` : ""}
         ${noInvoiceNote ? `<span class="badge badge-gray">${t("inv_none_badge")}</span>` : ""}
-        ${ctx.canManage ? `<button type="button" class="btn btn-sm btn-primary" data-inv-add="${purchase.id}">＋ ${t("inv_add_btn")}</button>
-        <button type="button" class="btn btn-sm btn-outline" data-inv-add-lines="${purchase.id}">🧾 ${t("inv_add_lines_btn")}</button>
-        <button type="button" class="btn btn-sm btn-outline" data-inv-scan="${purchase.id}">📷 ${t("scan_btn")}</button>` : ""}
-        ${ctx.canManage && empty ? `<label class="muted" style="font-size:13px;display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" data-inv-none="${purchase.id}" ${purchase.noInvoice ? "checked" : ""} /> ${t("inv_none_label")}</label>` : ""}
+        ${noInvoiceNote && ctx.canManage ? `<button type="button" class="btn btn-sm btn-ghost" data-inv-none-undo="${purchase.id}">${t("inv_none_undo")}</button>` : ""}
+        ${ctx.canManage ? `<button type="button" class="btn btn-sm btn-ghost inv-help-btn" data-inv-help title="${escapeHtml(t("inv_help_btn_title"))}" aria-label="${escapeHtml(t("inv_help_btn_title"))}">?</button>` : ""}
       </div>
+      ${ctx.canManage && empty && !noInvoiceNote ? `<div class="muted inv-pick">${t("inv_empty_pick")}</div>` : ""}
+      ${ctx.canManage ? `<div class="inv-actions">
+        <div class="inv-act"><button type="button" class="btn btn-sm btn-primary" data-inv-add="${purchase.id}" title="${escapeHtml(t("inv_hint_add"))}">＋ ${t("inv_add_btn")}</button><span class="inv-hint">${t("inv_hint_add")}</span></div>
+        <div class="inv-act"><button type="button" class="btn btn-sm btn-outline" data-inv-add-lines="${purchase.id}" title="${escapeHtml(t("inv_hint_lines"))}">🧾 ${t("inv_add_lines_btn")}</button><span class="inv-hint">${t("inv_hint_lines")}</span></div>
+        <div class="inv-act"><button type="button" class="btn btn-sm btn-outline" data-inv-scan="${purchase.id}" title="${escapeHtml(t("inv_hint_scan"))}">📷 ${t("scan_btn")}</button><span class="inv-hint">${t("inv_hint_scan")}</span></div>
+        ${empty ? `<label class="muted inv-none"><input type="checkbox" data-inv-none="${purchase.id}" ${purchase.noInvoice ? "checked" : ""} /> ${t("inv_none_label")}</label>` : ""}
+      </div>` : ""}
       ${empty ? "" : `
       <div class="table-wrap"><table class="data-table">
         <thead><tr><th>${t("receipt_number_label")}</th><th>${t("receipt_date_label")}</th><th>${t("inv_net")}</th><th>${t("inv_vat")}</th><th>${t("inv_gross")}</th><th>${t("inv_entered_by")}</th><th></th></tr></thead>
@@ -119,9 +124,48 @@ export function bindInvoiceBlocks(panel, purchases, invoices, ctx) {
     catch (e) { console.error(e); toast(t("inv_save_error"), "error"); }
   }));
   panel.querySelectorAll("[data-inv-none]").forEach((c) => c.addEventListener("change", async () => {
+    if (c.checked && !confirm(t("inv_none_confirm"))) { c.checked = false; return; }
     try { await setPurchaseNoInvoice(ctx.companyId, ctx.orderId, purchaseById(c.dataset.invNone), c.checked, actor); }
     catch (e) { console.error(e); c.checked = !c.checked; toast(t("inv_save_error"), "error"); }
   }));
+  panel.querySelectorAll("[data-inv-none-undo]").forEach((b) => b.addEventListener("click", async () => {
+    try { await setPurchaseNoInvoice(ctx.companyId, ctx.orderId, purchaseById(b.dataset.invNoneUndo), false, actor); }
+    catch (e) { console.error(e); toast(t("inv_save_error"), "error"); }
+  }));
+  panel.querySelectorAll("[data-inv-help]").forEach((b) => b.addEventListener("click", openInvoiceHelp));
+}
+
+// ----------------------------------------------------------------------------
+// Pomoć: koje dugme za koji dokument
+// ----------------------------------------------------------------------------
+export function openInvoiceHelp() {
+  const card = (docKey, icon) => `
+    <div class="inv-help-card">
+      <strong>${icon} ${t(docKey)}</strong>
+      <p>${t(docKey + "_how")}</p>
+    </div>`;
+  const overlay = document.createElement("div");
+  overlay.className = "modal-overlay";
+  overlay.innerHTML = `
+    <div class="modal-card" style="max-width:560px;">
+      <div class="modal-head"><h2>${t("inv_help_title")}</h2><button type="button" class="icon-btn" data-close>✕</button></div>
+      <p class="muted" style="margin-top:0;">${t("inv_help_intro")}</p>
+      ${card("inv_help_doc1", "🧾")}
+      ${card("inv_help_doc2", "＋")}
+      ${card("inv_help_doc3", "📷")}
+      <div class="inv-help-card">
+        <strong>☑ ${t("inv_help_none")}</strong>
+        <p>${t("inv_help_none_how")}</p>
+      </div>
+      <p class="muted" style="font-size:12px;">${t("inv_help_draft")}</p>
+      <div class="modal-actions" style="display:flex;justify-content:flex-end;">
+        <button type="button" class="btn btn-primary" data-close>${t("close")}</button>
+      </div>
+    </div>`;
+  document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  overlay.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", close));
+  overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
 }
 
 // ----------------------------------------------------------------------------
@@ -136,6 +180,7 @@ export function openInvoiceModal({ purchase, invoices, ctx, editing = null, init
     <div class="modal-card" style="max-width:560px;">
       <div class="modal-head"><h2>${editing ? t("inv_edit_title") : t("inv_add_title")}</h2><button type="button" class="icon-btn" data-close>✕</button></div>
       <p class="muted" style="margin-top:0;">${escapeHtml(purchase.supplierName || "")}</p>
+      ${editing ? "" : `<p class="inv-tip">💡 ${t("inv_tip_lines")}</p>`}
       <div class="form-row">
         <div class="field"><label>${t("receipt_number_label")} *</label><input type="text" id="inv-number" value="${escapeHtml(initial.number || "")}" /></div>
         <div class="field"><label>${t("receipt_date_label")}</label><input type="text" class="js-datepicker" id="inv-date" data-value="${escapeHtml(initial.date || "")}" /></div>
