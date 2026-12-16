@@ -1,4 +1,5 @@
 import { flowBtnHtml, openFlowModal } from "./order-timeline.js";
+import { loadView, saveView, saveOnLeave, scroller } from "./back-nav.js";
 import { requireAuth } from "./auth.js";
 import { renderNav } from "./nav.js";
 import { loadLang, t, currentLang, localeFor } from "./i18n.js";
@@ -20,7 +21,7 @@ await loadLang();
 const D = {
   open: [], today: [], invoice: [], pages: [], cursor: null, exhausted: false, loadingPage: false, gotPage: false,
   gotOpen: false, gotToday: false, total: null, totalLoading: false, openSig: null,
-  visible: PAGE_SIZE, list: [],
+  visible: PAGE_SIZE, list: [], pageCount: 0, wantPages: 0, pendingScroll: null, lastId: null,
   searchResults: [], searchLoading: false, searchCapped: false, searchSeq: 0, // pretraga cele istorije (isto kao na tablama naručioca/isporučioca)
   searchCache: null, searchCacheAt: 0, searchInflight: null,
   avgMs: null, // prosečno vreme obrade svih narudžbina (agregacija u bazi)
@@ -68,6 +69,27 @@ function getPool() {
   return allViewList(Array.from(liveMap().values()), { floorMs: floorMs(), compare: () => () => 0 });
 }
 
+const VIEW_KEY = "dash:admin";
+function saveView_() {
+  if (!D.gotOpen) return;
+  saveView(VIEW_KEY, {
+    filter: activeFilter, day: activeDay, search: searchTerm, visible: D.visible, pageCount: D.pageCount,
+    top: scroller()?.scrollTop || 0, lastId: D.lastId,
+  });
+}
+function tryRestoreScroll() {
+  const ps = D.pendingScroll;
+  if (!ps) return;
+  const all = inAllMode();
+  const ready = D.gotOpen && D.gotToday && !(searchTerm && D.searchLoading) && !(activeDay && !gotChart)
+    && (!all || (D.gotPage && (D.pageCount >= D.wantPages || D.exhausted)));
+  if (!ready) return;
+  D.pendingScroll = null;
+  const row = ps.id ? document.querySelector(`#orders-body tr[data-id="${CSS.escape(ps.id)}"]`) : null;
+  if (row) row.scrollIntoView({ block: "center" });
+  else if (scroller()) scroller().scrollTop = ps.top || 0;
+}
+
 let adminCompanyId = null; // postavlja se pri prijavi; koristi ga balon sa artiklima
 let loadPage = () => {}, loadTotal = () => {}, loadAvg = () => {}, runSearch = () => {}; // dodeljuju se kad se korisnik prijavi
 
@@ -85,12 +107,15 @@ requireAuth([ROLES.ADMIN], (user, profile) => {
       D.pages = D.pages.concat(res.orders);
       D.cursor = res.cursor || D.cursor;
       D.exhausted = !res.hasMore;
+      D.pageCount += 1;
     } catch (err) {
       console.error(err);
       toast(t("dash_load_error"), "error");
     } finally {
       D.gotPage = true; D.loadingPage = false;
       refresh();
+      // Povratak na tablu: dovuci isti broj tura koji je bio učitan pre odlaska
+      if (D.wantPages > D.pageCount && !D.exhausted && inAllMode()) loadPage();
     }
   };
   loadTotal = async () => {
@@ -146,6 +171,19 @@ requireAuth([ROLES.ADMIN], (user, profile) => {
     refresh();
   };
 
+  // Povratak sa narudžbine: vrati filter, pretragu, izabrani dan, broj učitanih redova i skrol
+  const saved = loadView(VIEW_KEY);
+  if (saved) {
+    if (saved.filter && FILTERS[saved.filter]) activeFilter = saved.filter;
+    activeDay = saved.day || null;
+    searchTerm = saved.search || "";
+    document.getElementById("order-search").value = searchTerm;
+    D.visible = saved.visible || PAGE_SIZE;
+    D.wantPages = saved.pageCount || 0;
+    D.pendingScroll = { id: saved.lastId, top: saved.top };
+  }
+  saveOnLeave(saveView_);
+
   const onError = (err) => { console.error("Admin tabla — greška pri čitanju narudžbina:", err); toast(t("dash_load_error"), "error"); };
   listenOpenOrdersBy(companyId, null, null, (orders) => {
     const sig = orders.map((o) => o.id).sort().join(",");
@@ -161,6 +199,7 @@ requireAuth([ROLES.ADMIN], (user, profile) => {
   listenAwaitingInvoiceBy(companyId, null, null, (orders) => { D.invoice = orders; refresh(); }, onError);
   loadPage();
   loadTotal();
+  if (searchTerm) runSearch();
 
   const chartSince = new Date();
   chartSince.setDate(chartSince.getDate() - 13);
@@ -337,6 +376,7 @@ function renderOrdersTable() {
       if (e.target.closest("[data-items-btn]")) return;
       const fb = e.target.closest("[data-flow]");
       if (fb) { const fo = D.list.find((o) => o.id === fb.dataset.flow); if (fo) openFlowModal(adminCompanyId, fo); return; }
+      D.lastId = row.dataset.id; saveView_();
       window.location.href = `./order-detail.html?order=${row.dataset.id}`; });
   });
 }
@@ -344,6 +384,7 @@ function renderOrdersTable() {
 // "Prikazano X od Y": bez filtera Y je ukupan broj narudžbina firme (iz baze); sa karticom ili
 // pretragom Y je broj narudžbina koje tom kriterijumu odgovaraju.
 function renderPager() {
+  tryRestoreScroll();
   const host = document.getElementById("pager");
   const all = inAllMode();
   const inList = D.list.length;

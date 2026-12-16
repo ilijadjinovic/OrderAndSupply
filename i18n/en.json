@@ -103,6 +103,7 @@
   "status_zatvorena": "Closed",
   "status_odbijena": "Rejected",
   "menu_aria": "Menu",
+  "back_btn": "Back",
   "language_aria": "Language",
   "notifications_aria": "Notifications",
   "notif_new_order_title": "New order assigned",

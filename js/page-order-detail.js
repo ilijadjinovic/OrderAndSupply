@@ -30,6 +30,7 @@ import {
   ORDER_STATUS, statusLabel, ORDER_STATUS_FLOW, normalizeQuantity,
 } from "./utils.js";
 import { getISO, initDatepickers } from "./datepicker.js";
+import { bindBackButton, goBack } from "./back-nav.js";
 import { attachRowPopover, itemsInfoBtnHtml } from "./row-popover.js";
 import { orderItemPopHtml } from "./table-popovers.js";
 import { calcShortages, buildCarryOverDraft, finalizeCarryOver } from "./carry-over-logic.js";
@@ -81,6 +82,7 @@ async function ensurePickupAddresses(itemsList) {
 requireAuth(null, (user, p) => {
   companyId = p.companyId; uidValue = user.uid; profile = p;
   renderNav({ companyId, uid: user.uid, profile });
+  bindBackButton(document.getElementById("back-btn"), p.role);
   document.getElementById("route-btn").classList.toggle("hidden", !["narucilac", "isporucilac"].includes(p.role));
   getCompanySettings(companyId).then((s) => { companySettings = s; renderAll(); });
 
@@ -252,9 +254,7 @@ function renderDeleteZone() {
     if (!confirm(t("confirm_delete_order", { number: order.orderNumber }))) return;
     await deleteOrder(companyId, orderId, { actorUid: uidValue, actorName: profile.name, orderNumber: order.orderNumber });
     toast(t("toast_order_deleted"), "success");
-    const target = profile.role === "narucilac" ? "./narucilac-dashboard.html"
-      : profile.role === "admin" ? "./admin-dashboard.html" : "./isporucilac-dashboard.html";
-    window.location.href = target;
+    goBack(profile.role); // nazad na listu sa koje je otvorena (sa istim filterima), inače na tablu uloge
   });
 }
 

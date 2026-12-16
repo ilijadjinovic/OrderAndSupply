@@ -11,6 +11,7 @@
 // ============================================================================
 import { flowBtnHtml, openFlowModal } from "./order-timeline.js";
 import { t } from "./i18n.js";
+import { loadView, saveView, saveOnLeave, scroller } from "./back-nav.js";
 import { attachOrderItemsPopover } from "./order-items-popover.js";
 import { initDatepickers, getISO, setISO } from "./datepicker.js";
 import { escapeHtml, formatDate, badgeClassForStatus, statusLabel, toast } from "./utils.js";
@@ -98,7 +99,7 @@ const $ = (id) => document.getElementById(id);
 export function createDashboard(cfg) {
   const S = {
     open: [], today: [], invoice: [], pages: [], pageCursor: null, exhausted: false, loadingPage: false,
-    gotPage: false, total: null, totalLoading: false, openSig: null, // total = ukupan broj narudžbina korisnika (iz baze)
+    gotPage: false, pageCount: 0, wantPages: 0, pendingScroll: null, lastId: null, total: null, totalLoading: false, openSig: null, // total = ukupan broj narudžbina korisnika (iz baze)
     gotOpen: false, gotToday: false,
     filter: "all", showAll: !cfg.activeOnlyDefault, visible: PAGE_SIZE,
     searching: false, results: [], searchCache: null, searchCacheKey: "", searchCacheAt: 0, searchCapped: false, searchSeq: 0, searchLoading: false, lastSig: "",
@@ -216,7 +217,21 @@ export function createDashboard(cfg) {
     body.innerHTML = html.join("");
   }
 
+  // Posle povratka: skrol na red na kom si bio (ili na staru poziciju) čim su podaci učitani
+  function tryRestoreScroll() {
+    const ps = S.pendingScroll;
+    if (!ps) return;
+    const ready = S.gotOpen && S.gotToday && !(S.searching && S.searchLoading)
+      && (!inAllMode() || (S.gotPage && (S.pageCount >= S.wantPages || S.exhausted)));
+    if (!ready) return;
+    S.pendingScroll = null;
+    const row = ps.id ? body.querySelector(`tr[data-id="${CSS.escape(ps.id)}"]`) : null;
+    if (row) row.scrollIntoView({ block: "center" });
+    else if (scroller()) scroller().scrollTop = ps.top || 0;
+  }
+
   function renderPager() {
+    tryRestoreScroll();
     // Y = ukupno za trenutni kriterijum: bez filtera — svih narudžbina korisnika (iz baze);
     // sa karticom/pretragom — broj narudžbina koje tom kriterijumu odgovaraju.
     const inList = S.list.length;
@@ -258,12 +273,15 @@ export function createDashboard(cfg) {
       S.pages = S.pages.concat(res.orders);
       S.pageCursor = res.cursor || S.pageCursor;
       S.exhausted = !res.hasMore;
+      S.pageCount += 1;
     } catch (err) {
       console.error(err);
       toast(t("dash_load_error"), "error");
     } finally {
       S.gotPage = true; S.loadingPage = false;
       renderCards(); renderTable(); renderPager();
+      // Povratak na tablu: dovuci isti broj tura koji je bio učitan pre odlaska
+      if (S.wantPages > S.pageCount && !S.exhausted && inAllMode()) loadPage();
     }
   }
 
@@ -364,6 +382,37 @@ export function createDashboard(cfg) {
   // ---- Događaji ---------------------------------------------------------------
   const debounced = (fn, ms) => { let h; return (...a) => { clearTimeout(h); h = setTimeout(() => fn(...a), ms); }; };
 
+  // ---- Pamćenje stanja (za dugme "Nazad") --------------------------------------
+  const viewKey = `dash:${cfg.ownerField}`;
+  const snapshot = () => ({
+    filter: S.filter, showAll: S.showAll, visible: S.visible, pageCount: S.pageCount,
+    text: inputs.text?.value || "", from: getISO(inputs.from) || "", to: getISO(inputs.to) || "",
+    outcome: [...S.chips.outcome], priority: [...S.chips.priority],
+    panelOpen: filtersPanel ? !filtersPanel.hidden : false,
+    top: scroller()?.scrollTop || 0, lastId: S.lastId,
+  });
+  const saveNow = () => { if (S.gotOpen) saveView(viewKey, snapshot()); };
+
+  function restoreView() {
+    const v = loadView(viewKey);
+    if (!v) return;
+    if (v.filter && v.filter !== "all" && cfg.cardKeys.includes(v.filter)) S.filter = v.filter;
+    if (cfg.activeOnlyDefault) S.showAll = !!v.showAll;
+    S.visible = v.visible || PAGE_SIZE;
+    S.wantPages = v.pageCount || 0;
+    if (inputs.text) inputs.text.value = v.text || "";
+    setISO(inputs.from, v.from || ""); setISO(inputs.to, v.to || "");
+    (v.outcome || []).forEach((x) => S.chips.outcome.add(x));
+    (v.priority || []).forEach((x) => S.chips.priority.add(x));
+    document.querySelectorAll(".fchip[data-chip-group]").forEach((b) => {
+      const on = S.chips[b.dataset.chipGroup]?.has(b.dataset.chipValue);
+      b.classList.toggle("active", !!on); b.setAttribute("aria-pressed", String(!!on));
+    });
+    if (v.panelOpen && filtersPanel) { filtersPanel.hidden = false; filtersToggle?.setAttribute("aria-expanded", "true"); }
+    S.pendingScroll = { id: v.lastId, top: v.top };
+    renderFilterCount();
+  }
+
   function bindEvents() {
     inputs.text?.addEventListener("input", debounced(() => runSearch(false), 400));
     // Datumi se primenjuju automatski čim se izabere/ukuca datum ("change" šalje datepicker.js);
@@ -393,8 +442,10 @@ export function createDashboard(cfg) {
 
     attachOrderItemsPopover(body, { companyId: cfg.companyId, getOrder: (id) => S.list.find((o) => o.id === id) });
 
-    const openDetails = (row) => { window.location.href = `./order-detail.html?order=${row.dataset.id}`; };
+    const openDetails = (row) => { S.lastId = row.dataset.id; saveNow(); window.location.href = `./order-detail.html?order=${row.dataset.id}`; };
     body.addEventListener("click", async (e) => {
+      const clickedRow = e.target.closest("tr.row-link");
+      if (clickedRow) { S.lastId = clickedRow.dataset.id; saveNow(); }
       const flowBtn = e.target.closest("[data-flow]");
       if (flowBtn) {
         e.stopPropagation();
@@ -513,9 +564,12 @@ export function createDashboard(cfg) {
       renderHead();
       buildChips();
       initDatepickers(document);
+      restoreView();
       bindEvents();
+      saveOnLeave(saveNow);
       renderAll();
       if (S.showAll) ensureAllData();
+      if (readCriteria().active) runSearch(true); // vraćena pretraga/filteri iz panela
       listenOpenOrdersBy(cfg.companyId, cfg.ownerField, cfg.uid, (o) => onData("open", o), onError);
       listenRecentClosedBy(cfg.companyId, cfg.ownerField, cfg.uid, S.cutoff, (o) => onData("today", o), onError);
       listenAwaitingInvoiceBy(cfg.companyId, cfg.ownerField, cfg.uid, (o) => onData("invoice", o), onError);

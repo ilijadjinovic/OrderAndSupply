@@ -883,7 +883,7 @@ document.getElementById("submit-order").addEventListener("click", async () => {
     }
 
     toast(t("toast_order_submitted"), "success");
-    window.location.href = `./order-detail.html?order=${orderId}`;
+    window.location.replace(`./order-detail.html?order=${orderId}`); // replace: obrazac nove narudžbine ne ostaje u istoriji, pa "Nazad" vodi na prethodnu listu
   } catch (err) {
     console.error(err);
     toast(t("toast_order_submit_error"), "error");

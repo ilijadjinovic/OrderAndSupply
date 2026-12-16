@@ -16,6 +16,7 @@ import { escapeHtml, toast, formatDate, ROLES, statusLabel, ORDER_STATUS_ALL, ba
 import { getISO, setISO, initDatepickers } from "./datepicker.js";
 import { itemsInfoBtnHtml } from "./row-popover.js";
 import { attachReportPopovers } from "./report-popovers.js";
+import { loadView, saveView, saveOnLeave, scroller } from "./back-nav.js";
 
 await loadLang();
 
@@ -58,8 +59,38 @@ requireAuth([ROLES.ADMIN, ROLES.NARUCILAC], async (user, profile) => {
   document.getElementById("f-isporucilac").innerHTML += isporucioci.map((u) => `<option value="${u.uid}">${escapeHtml(u.name)}</option>`).join("");
   document.getElementById("f-status").innerHTML += ORDER_STATUS_ALL.map((val) => `<option value="${val}">${escapeHtml(statusLabel(val))}</option>`).join("");
 
+  // Povratak sa narudžbine: vrati filtere, tab, otvorene redove i skrol
+  const saved = loadView(VIEW_KEY);
+  if (saved) {
+    setISO(document.getElementById("f-date-from"), saved.from || "");
+    setISO(document.getElementById("f-date-to"), saved.to || "");
+    Object.entries(FILTER_IDS).forEach(([key, id]) => { const el = document.getElementById(id); if (el && saved[key] != null) el.value = saved[key]; });
+    document.getElementById("f-detailed").checked = !!saved.detailed;
+    (saved.expanded || []).forEach((k) => expanded.add(k));
+  }
   await runReport();
+  reportReady = true;
+  if (saved) {
+    if (saved.tab && saved.tab !== "orders") document.querySelector(`.tab-btn[data-tab="${saved.tab}"]`)?.click();
+    if (scroller()) scroller().scrollTop = saved.top || 0;
+  }
+  saveOnLeave(saveReportView);
 });
+
+const VIEW_KEY = "reports";
+const FILTER_IDS = { narucilac: "f-narucilac", isporucilac: "f-isporucilac", supplier: "f-supplier", status: "f-status", requestedBy: "f-requested-by" };
+let reportReady = false;
+function saveReportView() {
+  if (!reportReady) return;
+  const data = {
+    from: getISO(document.getElementById("f-date-from")) || "", to: getISO(document.getElementById("f-date-to")) || "",
+    detailed: document.getElementById("f-detailed").checked,
+    tab: document.querySelector(".tab-btn.active")?.dataset.tab || "orders",
+    expanded: [...expanded], top: scroller()?.scrollTop || 0,
+  };
+  Object.entries(FILTER_IDS).forEach(([key, id]) => { data[key] = document.getElementById(id)?.value ?? ""; });
+  saveView(VIEW_KEY, data);
+}
 
 function fmtAmount(n) {
   const locale = localeFor(currentLang);
