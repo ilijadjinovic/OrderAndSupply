@@ -13,7 +13,7 @@ import { openQrScanner } from "./qr-scanner.js";
 import { receiptToDraft, vatCheck } from "./fiscal-logic.js";
 import { round2, parseAmount, INVOICE_SOURCE } from "./invoice-logic.js";
 import {
-  RESOLUTION, DEFAULT_VAT, MATCH_STATUS, lineAmounts, sumLines, lineProblems, isBlankLine, normalizeLine, linesFromItems, commonVatRate,
+  RESOLUTION, DEFAULT_VAT, MATCH_STATUS, lineAmounts, sumLines, lineProblems, isBlankLine, normalizeLine, linesFromItems, commonVatRate, fieldsFromLinkedItem,
 } from "./invoice-lines.js";
 import { autoMatch, reconcile, suggestedPurchased, surplusRows } from "./invoice-match.js";
 
@@ -217,7 +217,12 @@ export function openInvoiceLinesModal({ purchase, invoices, ctx, editing = null,
     if (c.contains("l-vat")) { l.vatRate = e.target.value === "" ? "" : Number(e.target.value); refreshLine(l); refreshAll(); }
     else if (c.contains("l-link")) {
       const v = e.target.value;
-      if (v.startsWith("item:")) { l.resolution = RESOLUTION.ITEM; l.link = v.slice(5); const it = itemById[l.link]; if (it && !l.unit) l.unit = it.unit || ""; }
+      if (v.startsWith("item:")) {
+        const prev = l.resolution === RESOLUTION.ITEM ? itemById[l.link] : null;       // prethodno izabran artikal (ako je bio)
+        l.resolution = RESOLUTION.ITEM; l.link = v.slice(5);
+        const f = fieldsFromLinkedItem(l, itemById[l.link], prev);
+        l.name = f.name; l.code = f.code; l.unit = f.unit;
+      }
       else { l.resolution = v; l.link = null; }
       renderLines();
     }

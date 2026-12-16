@@ -93,6 +93,24 @@ export function linesFromItems(items, newId) {
   }));
 }
 
+// Pri ručnom izboru artikla iz narudžbine za red računa: šta se prepisuje u red.
+//   • naziv i šifra: samo ako je polje prazno ili sadrži vrednost koja je ranije prepisana
+//     iz prethodno izabranog artikla (da se pri promeni izbora ispravi); ono što je korisnik
+//     ukucao ili što je stiglo sa računa (QR) ostaje netaknuto
+//   • jedinica mere: samo ako je prazna
+// Vraća { name, code, unit } (nove vrednosti reda); ne menja prosleđeni red.
+export function fieldsFromLinkedItem(line, item, prevItem) {
+  const itemName = (i) => (i ? (i.substituteName || i.productName || "") : "");
+  const same = (a, b) => String(a || "").trim() !== "" && String(a).trim() === String(b || "").trim();
+  const empty = (v) => String(v ?? "").trim() === "";
+  const out = { name: line.name || "", code: line.code || "", unit: line.unit || "" };
+  if (!item) return out;
+  if (empty(out.name) || same(out.name, itemName(prevItem))) out.name = itemName(item);
+  if (empty(out.code) || same(out.code, prevItem?.code)) out.code = item.code || "";
+  if (empty(out.unit)) out.unit = item.unit || "";
+  return out;
+}
+
 // Jedinstvena stopa PDV-a na svim stavkama (ili null kad ih ima više)
 export function commonVatRate(lines) {
   const rates = new Set((lines || []).map((l) => Number(toNum(l.vatRate)) || 0));

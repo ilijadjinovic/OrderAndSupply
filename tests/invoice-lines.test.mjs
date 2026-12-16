@@ -1,6 +1,6 @@
 // Pokretanje: node tests/invoice-lines.test.mjs
 import assert from "node:assert/strict";
-import { lineAmounts, sumLines, lineProblems, isBlankLine, normalizeLine, linesFromItems, commonVatRate } from "../js/invoice-lines.js";
+import { lineAmounts, sumLines, lineProblems, isBlankLine, normalizeLine, linesFromItems, commonVatRate, fieldsFromLinkedItem } from "../js/invoice-lines.js";
 import { normalizeName, nameScore, autoMatch, reconcile, matchStatusOf, purchaseStatusAfterCorrection, surplusRows } from "../js/invoice-match.js";
 
 let n = 0; const ok = (name, fn) => { fn(); n++; console.log("  ✓", name); };
@@ -103,5 +103,21 @@ ok("matchStatusOf i status nabavke posle ispravke", () => {
   assert.equal(purchaseStatusAfterCorrection("kupljeno", 0), "nije_pronadjeno");
   assert.equal(purchaseStatusAfterCorrection("nije_pronadjeno", 2), "kupljeno");
   assert.equal(purchaseStatusAfterCorrection("zamena", 2), "zamena");
+});
+ok("fieldsFromLinkedItem: prazan red dobija naziv, šifru i jedinicu artikla", () => {
+  const it = { id: "a", productName: "Burgija FI6 X 210 mm", code: "B6", unit: "kom" };
+  assert.deepEqual(fieldsFromLinkedItem({ name: "", code: "", unit: "" }, it, null), { name: "Burgija FI6 X 210 mm", code: "B6", unit: "kom" });
+  assert.equal(fieldsFromLinkedItem({ name: "  ", code: undefined, unit: undefined }, { ...it, substituteName: "Burgija 6x210" }, null).name, "Burgija 6x210");
+});
+ok("fieldsFromLinkedItem: ukucan ili sa računa preuzet naziv/šifra se ne prepisuju", () => {
+  const it = { productName: "Burgija FI6 X 210 mm", code: "B6", unit: "kom" };
+  assert.deepEqual(fieldsFromLinkedItem({ name: "BURGIJA ZA BETON 6/210", code: "0562", unit: "kom." }, it, null), { name: "BURGIJA ZA BETON 6/210", code: "0562", unit: "kom." });
+});
+ok("fieldsFromLinkedItem: pri promeni izbora ranije prepisan naziv/šifra se ispravljaju", () => {
+  const a = { productName: "Burgija 6", code: "B6", unit: "kom" }, b = { productName: "Burgija 8", code: "B8", unit: "kom" };
+  const l = { name: "Burgija 6", code: "B6", unit: "kom" };
+  assert.deepEqual(fieldsFromLinkedItem(l, b, a), { name: "Burgija 8", code: "B8", unit: "kom" });
+  assert.deepEqual(l, { name: "Burgija 6", code: "B6", unit: "kom" });          // ulazni red se ne menja
+  assert.equal(fieldsFromLinkedItem({ name: "Burgija 6 (moja)", code: "B6", unit: "" }, b, a).name, "Burgija 6 (moja)");
 });
 console.log(`\n${n} testova prošlo.`);
