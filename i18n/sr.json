@@ -1,4 +1,11 @@
 {
+  "vis_title": "Vidljivost narudžbina za naručioce",
+  "vis_mode_own": "Svako vidi samo svoje",
+  "vis_mode_all": "Svako vidi sve",
+  "vis_mode_pick": "Po izboru za svakog naručioca",
+  "vis_hint": "Tuđe narudžbine su samo za pregled; dozvoljene su poruke.",
+  "vis_view_own": "Moje",
+  "vis_view_all": "Sve vidljive",
   "app_name": "Order & Supply",
   "login": "Prijava",
   "email": "Email",

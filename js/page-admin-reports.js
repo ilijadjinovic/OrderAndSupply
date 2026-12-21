@@ -4,6 +4,7 @@ import { renderNav } from "./nav.js";
 import { loadLang, t, currentLang, localeFor } from "./i18n.js";
 import { getSuppliers } from "./suppliers.js";
 import { getNarucioci, getIsporucioci } from "./users.js";
+import { visibleUids } from "./visibility.js";
 import { getCompanySettings } from "./settings.js";
 import {
   buildReportDataset, applyReportFilters,
@@ -34,22 +35,20 @@ requireAuth([ROLES.ADMIN, ROLES.NARUCILAC], async (user, profile) => {
 
   const isNarucilac = profile.role === ROLES.NARUCILAC;
   if (isNarucilac) {
-    ownerUid = user.uid;
     const eyebrow = document.getElementById("page-eyebrow");
     eyebrow.setAttribute("data-i18n", "role_narucilac");
     eyebrow.textContent = t("role_narucilac");
-    // Naručilac je uvek on sam: filter po naručiocu i tab „Po naručiocima" nemaju smisla
-    document.getElementById("f-narucilac").closest(".field").classList.add("hidden");
-    document.querySelector('.tab-btn[data-tab="narucioci"]').classList.add("hidden");
   }
 
   const settings = await getCompanySettings(companyId);
   company = settings || null;
   currency = settings?.currency || "RSD";
+  const visible = isNarucilac ? visibleUids(settings, user.uid) : null;
+  ownerUid = visible && visible.length === 1 ? visible[0] : visible;
 
   const [suppliers, narucioci, isporucioci] = await Promise.all([
     getSuppliers(companyId),
-    isNarucilac ? Promise.resolve([]) : getNarucioci(companyId),
+    getNarucioci(companyId).then((list) => list.filter((u) => !visible || visible.includes(u.uid))),
     getIsporucioci(companyId).catch(() => []),
   ]);
 
@@ -58,6 +57,8 @@ requireAuth([ROLES.ADMIN, ROLES.NARUCILAC], async (user, profile) => {
   document.getElementById("f-narucilac").innerHTML += narucioci.map((u) => `<option value="${u.uid}">${escapeHtml(u.name)}</option>`).join("");
   document.getElementById("f-isporucilac").innerHTML += isporucioci.map((u) => `<option value="${u.uid}">${escapeHtml(u.name)}</option>`).join("");
   document.getElementById("f-status").innerHTML += ORDER_STATUS_ALL.map((val) => `<option value="${val}">${escapeHtml(statusLabel(val))}</option>`).join("");
+
+  if (isNarucilac) document.getElementById("f-narucilac").value = user.uid; // početno: svoje
 
   // Povratak sa narudžbine: vrati filtere, tab, otvorene redove i skrol
   const saved = loadView(VIEW_KEY);
@@ -119,7 +120,7 @@ async function runReport() {
 
 function applyFiltersAndRender() {
   filteredRows = applyReportFilters(fullDataset, {
-    narucilacUid: ownerUid || document.getElementById("f-narucilac").value,
+    narucilacUid: document.getElementById("f-narucilac").value,
     isporucilacUid: document.getElementById("f-isporucilac").value,
     supplierId: document.getElementById("f-supplier").value,
     status: document.getElementById("f-status").value,

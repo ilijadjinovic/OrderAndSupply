@@ -1,4 +1,11 @@
 {
+  "vis_title": "Order visibility for requesters",
+  "vis_mode_own": "Everyone sees only their own",
+  "vis_mode_all": "Everyone sees all",
+  "vis_mode_pick": "Choose per requester",
+  "vis_hint": "Other users’ orders are read-only; messages are allowed.",
+  "vis_view_own": "Mine",
+  "vis_view_all": "All visible",
   "app_name": "Order & Supply",
   "login": "Login",
   "email": "Email",

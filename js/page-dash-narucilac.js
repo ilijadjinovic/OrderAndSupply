@@ -8,6 +8,7 @@ import {
 } from "./orders.js";
 import { getCompanySettings } from "./settings.js";
 import { generateOrderPdf } from "./order-print.js";
+import { visibleUids } from "./visibility.js";
 import { openRoutePlanner } from "./route-planner.js";
 import { formatDate, escapeHtml, ROLES, toast } from "./utils.js";
 import { compareNarucilac, isAttentionNarucilac, hasPendingClaims } from "./dash-logic.js";
@@ -19,20 +20,34 @@ await loadLang();
 
 // Kontrolna tabla naručioca — sva logika (kartice, kasne, paginacija, pretraga)
 // je u dash-common.js; ovde su samo kolone i akcije specifične za naručioca.
-requireAuth([ROLES.NARUCILAC], (user, profile) => {
+requireAuth([ROLES.NARUCILAC], async (user, profile) => {
   const companyId = profile.companyId;
   renderNav({ companyId, uid: user.uid, profile });
   const actor = { actorUid: user.uid, actorName: profile.name };
 
+  const visible = visibleUids(await getCompanySettings(companyId), user.uid);
+  const canSwitch = !visible || visible.length > 1;
+  let showAll = false;
+  try { showAll = canSwitch && sessionStorage.getItem("dashScope") === "all"; } catch {}
+  if (canSwitch) {
+    const sel = document.createElement("select");
+    sel.style.width = "auto";
+    sel.innerHTML = `<option value="own">${t("vis_view_own")}</option><option value="all">${t("vis_view_all")}</option>`;
+    sel.value = showAll ? "all" : "own";
+    sel.addEventListener("change", () => { try { sessionStorage.setItem("dashScope", sel.value); } catch {} location.reload(); });
+    document.getElementById("filter-chip").before(sel);
+  }
+
   const actionsCell = (o) => {
+    const own = o.createdByUid === user.uid;
     const btns = [];
-    if (o.status === "isporucena") {
+    if (own && o.status === "isporucena") {
       btns.push(`<button type="button" class="btn btn-sm btn-primary" data-action="confirm" data-id="${escapeHtml(o.id)}">${t("confirm_receipt")}</button>`);
     }
-    if (hasPendingClaims(o)) {
+    if (own && hasPendingClaims(o)) {
       btns.push(`<a class="btn btn-sm btn-primary" href="./order-detail.html?order=${escapeHtml(o.id)}">${t("claims_review_btn")}</a>`);
     }
-    if (o.status === "odbijena") {
+    if (own && o.status === "odbijena") {
       btns.push(o.repeatedAsOrderId
         ? `<a class="repeated-link" href="./order-detail.html?order=${escapeHtml(o.repeatedAsOrderId)}">${t("dash_repeated_as", { number: escapeHtml(o.repeatedAsNumber || "") })}</a>`
         : `<button type="button" class="btn btn-sm btn-amber" data-action="repeat" data-id="${escapeHtml(o.id)}">${t("dash_repeat_order")}</button>`);
@@ -44,7 +59,9 @@ requireAuth([ROLES.NARUCILAC], (user, profile) => {
   document.getElementById("route-btn")?.addEventListener("click", () => openRoutePlanner({ companyId: profile.companyId, ownerField: "createdByUid", ownerUid: user.uid }));
 
   createDashboard({
-    companyId, uid: user.uid, ownerField: "createdByUid",
+    companyId,
+    uid: showAll ? visible : user.uid,
+    ownerField: showAll && !visible ? null : "createdByUid",
     cardKeys: ["awaiting_assign", "awaiting_confirm", "claims_waiting", "late", "in_purchase", "finished_today", "awaiting_invoice", "all"],
     compare: compareNarucilac,
     isAttention: isAttentionNarucilac,
@@ -53,6 +70,7 @@ requireAuth([ROLES.NARUCILAC], (user, profile) => {
     columns: [
       { headKey: "export_col_number", cls: "mono", render: (o) => `${escapeHtml(o.orderNumber)}${itemsInfoBtnHtml()}` },
       { headKey: "dash_actions", render: actionsCell },
+      ...(showAll ? [{ headKey: "role_narucilac", render: (o) => escapeHtml(o.createdByName || "—") }] : []),
       { headKey: "status", render: (o, ctx) => statusCellHtml(o, { showReason: true, now: ctx.now }) },
       { headKey: "priority", render: priorityCellHtml },
       { headKey: "role_isporucilac", render: (o) => escapeHtml(o.assignedToName || "—") },

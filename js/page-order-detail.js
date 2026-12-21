@@ -24,6 +24,7 @@ import { sendMessageAndNotify, listenMessages } from "./chat.js";
 import { uploadAttachment, listenAttachments } from "./attachments.js";
 import { orderQrUrl, renderQrCode } from "./qrcode.js";
 import { getIsporucioci } from "./users.js";
+import { canSee } from "./visibility.js";
 import { getCompanySettings } from "./settings.js";
 import {
   formatDate, escapeHtml, toast, getParam, badgeClassForStatus,
@@ -109,6 +110,11 @@ function canEditOrder() {
 
 function renderAll() {
   if (!order) return;
+  if (profile.role === "narucilac") {
+    if (companySettings && !canSee(companySettings, uidValue, order.createdByUid)) { location.replace("./narucilac-dashboard.html"); return; }
+    ["attachment-file", "attachment-type", "receipt-number", "upload-btn"].forEach((id) =>
+      document.getElementById(id).classList.toggle("hidden", order.createdByUid !== uidValue));
+  }
   renderHeader();
   renderStatusTrack();
   renderFlowPanel();

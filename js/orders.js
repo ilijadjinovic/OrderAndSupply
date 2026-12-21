@@ -528,9 +528,20 @@ async function safeRefreshSearchData(companyId, orderId) {
 // uživo (za "Danas završeno"), (3) cela istorija po datumu kreiranja — ture po 30 na zahtev,
 // (4) ukupan broj narudžbina — broji baza, bez učitavanja dokumenata.
 const mapDocs = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-const scoped = (companyId, field, value) => (field ? [where(field, "==", value)] : []);
+const scoped = (companyId, field, value) => (field ? [where(field, Array.isArray(value) ? "in" : "==", value)] : []);
+
+// Upiti koji već imaju "in" po statusu ne mogu i "in" po korisnicima (Firestore limit) — po jedan upit po korisniku.
+function perUser(values, listen, callback) {
+  const parts = new Map();
+  const stops = values.map((v) => listen(v, (list) => {
+    parts.set(v, list);
+    if (parts.size === values.length) callback([...parts.values()].flat());
+  }));
+  return () => stops.forEach((stop) => stop());
+}
 
 export function listenOpenOrdersBy(companyId, field, value, callback, onError) {
+  if (Array.isArray(value)) return perUser(value, (v, cb) => listenOpenOrdersBy(companyId, field, v, cb, onError), callback);
   const q = query(ordersCol(companyId), ...scoped(companyId, field, value), where("status", "in", OPEN_STATUSES));
   return onSnapshot(q, (snap) => callback(mapDocs(snap)), onError);
 }
@@ -547,6 +558,7 @@ export function listenRecentClosedBy(companyId, field, value, sinceDate, callbac
 // Zatvorene narudžbine kojima još nedostaje račun (ili deo računa) — uživo, bez vremenskog ograničenja.
 // Narudžbine nastale pre uvođenja računa dobijaju polje invoiceStatus jednokratnom dopunom (backfill-orders.html).
 export function listenAwaitingInvoiceBy(companyId, field, value, callback, onError) {
+  if (Array.isArray(value)) return perUser(value, (v, cb) => listenAwaitingInvoiceBy(companyId, field, v, cb, onError), callback);
   const q = query(ordersCol(companyId), ...scoped(companyId, field, value), where("status", "==", ORDER_STATUS.ZATVORENA), where("invoiceStatus", "in", ["bez_racuna", "delimicno"]));
   return onSnapshot(q, (snap) => callback(mapDocs(snap)), onError);
 }

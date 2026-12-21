@@ -17,7 +17,7 @@ export { aggregateByItem, aggregateBySupplier } from "./report-logic.js";
 export async function getOrdersInRange(companyId, { dateFrom = null, dateTo = null, max = 5000, ownerUid = null } = {}) {
   const ordersRef = collection(db, "companies", companyId, "orders");
   const filters = [];
-  if (ownerUid) filters.push(where("createdByUid", "==", ownerUid));
+  if (ownerUid) filters.push(where("createdByUid", Array.isArray(ownerUid) ? "in" : "==", ownerUid));
   if (dateFrom) filters.push(where("createdAt", ">=", Timestamp.fromDate(dateFrom)));
   if (dateTo) filters.push(where("createdAt", "<=", Timestamp.fromDate(dateTo)));
   const out = [];

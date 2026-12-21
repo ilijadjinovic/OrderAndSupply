@@ -1,4 +1,11 @@
 {
+  "vis_title": "Sichtbarkeit der Bestellungen für Besteller",
+  "vis_mode_own": "Jeder sieht nur eigene",
+  "vis_mode_all": "Jeder sieht alle",
+  "vis_mode_pick": "Auswahl je Besteller",
+  "vis_hint": "Fremde Bestellungen sind schreibgeschützt; Nachrichten sind erlaubt.",
+  "vis_view_own": "Meine",
+  "vis_view_all": "Alle sichtbaren",
   "app_name": "Order & Supply",
   "login": "Anmeldung",
   "email": "E-Mail",
