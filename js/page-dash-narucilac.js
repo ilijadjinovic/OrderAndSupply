@@ -30,12 +30,15 @@ requireAuth([ROLES.NARUCILAC], async (user, profile) => {
   let showAll = false;
   try { showAll = canSwitch && sessionStorage.getItem("dashScope") === "all"; } catch {}
   if (canSwitch) {
-    const sel = document.createElement("select");
-    sel.style.width = "auto";
-    sel.innerHTML = `<option value="own">${t("vis_view_own")}</option><option value="all">${t("vis_view_all")}</option>`;
+    // Naslov: [Moje | Sve ▾] narudžbine — meni istim fontom kao naslov.
+    const h2 = document.querySelector('h2[data-i18n="my_orders"]');
+    h2.removeAttribute("data-i18n");
+    h2.innerHTML = `<select id="scope-select" style="font:inherit;color:inherit;width:auto;display:inline-block;margin:0 8px 0 0;padding:4px 36px 4px 12px;">
+      <option value="own" data-i18n="vis_view_own">${t("vis_view_own")}</option>
+      <option value="all" data-i18n="vis_view_all">${t("vis_view_all")}</option></select><span data-i18n="vis_orders_word">${t("vis_orders_word")}</span>`;
+    const sel = h2.querySelector("select");
     sel.value = showAll ? "all" : "own";
     sel.addEventListener("change", () => { try { sessionStorage.setItem("dashScope", sel.value); } catch {} location.reload(); });
-    document.getElementById("filter-chip").before(sel);
   }
 
   const actionsCell = (o) => {
@@ -63,6 +66,7 @@ requireAuth([ROLES.NARUCILAC], async (user, profile) => {
     uid: showAll ? visible : user.uid,
     ownerField: showAll && !visible ? null : "createdByUid",
     cardKeys: ["awaiting_assign", "awaiting_confirm", "claims_waiting", "late", "in_purchase", "finished_today", "awaiting_invoice", "all"],
+    allLabelKey: showAll ? "vis_all_orders" : "my_orders",
     compare: compareNarucilac,
     isAttention: isAttentionNarucilac,
     emptyKey: "no_orders_yet",

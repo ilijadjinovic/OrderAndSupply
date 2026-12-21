@@ -150,7 +150,7 @@ export function createDashboard(cfg) {
       const active = !S.searching && S.filter === k;
       const attn = def.attention && Number(counts[i]) > 0;
       return `<div class="stat-card ${def.color}${active ? " active" : ""}${attn ? " attention" : ""}" data-filter="${k}" role="button" tabindex="0" aria-pressed="${active}">
-        <div class="stat-label">${t(def.labelKey)}</div><div class="stat-value">${counts[i]}</div></div>`;
+        <div class="stat-label">${t((cfg.cardKeys[i] === "all" && cfg.allLabelKey) || def.labelKey)}</div><div class="stat-value">${counts[i]}</div></div>`;
     }).join("");
     statHost.querySelectorAll("[data-filter]").forEach((card) => {
       card.addEventListener("click", () => selectFilter(card.dataset.filter));
