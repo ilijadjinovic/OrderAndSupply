@@ -56,6 +56,19 @@
         <div class="checkbox-row"><input type="checkbox" id="s-gps" /><label style="margin:0;" data-i18n="gps_checkbox_label">Omogući naručiocima procenjeno vreme dolaska isporučioca</label></div>
       </div>
 
+      <div class="panel">
+        <h3 data-i18n="vis_title">Vidljivost narudžbina za naručioce</h3>
+        <div class="field">
+          <select id="s-visibility">
+            <option value="svoje" data-i18n="vis_mode_own">Svako vidi samo svoje</option>
+            <option value="sve" data-i18n="vis_mode_all">Svako vidi sve</option>
+            <option value="izbor" data-i18n="vis_mode_pick">Po izboru za svakog naručioca</option>
+          </select>
+        </div>
+        <p class="muted" data-i18n="vis_hint">Tuđe narudžbine su samo za pregled; dozvoljene su poruke.</p>
+        <div id="vis-list"></div>
+      </div>
+
       <button type="submit" class="btn btn-primary" data-i18n="save_settings_btn">Sačuvaj podešavanja</button>
     </form>
   </main>

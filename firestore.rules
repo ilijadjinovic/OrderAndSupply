@@ -106,6 +106,14 @@ service cloud.firestore {
             || (isIsporucilacOf(companyId) && o.assignedToUid == request.auth.uid));
     }
 
+    // Izmena podataka narudžbine: admin i isporučilac kao i do sada; naručilac SAMO na svojoj
+    // (tuđe vidi po podešavanju vidljivosti, ali ih ne menja). getAfter: važi i pri kreiranju u istoj grupi.
+    function canWriteOrderData(companyId, orderId) {
+      return isAdminOf(companyId) || isIsporucilacOf(companyId)
+        || (isNarucilacOf(companyId)
+            && getAfter(/databases/$(database)/documents/companies/$(companyId)/orders/$(orderId)).data.createdByUid == request.auth.uid);
+    }
+
     // --------------------------------------------------------------------
     // Platforma (Master Admin)
     // --------------------------------------------------------------------
@@ -252,17 +260,19 @@ service cloud.firestore {
         // Master admin čita samo dokument narudžbine (status, datumi, imena) — za statistiku;
         // stavke, nabavke, poruke i prilozi ostaju nedostupni.
         allow read: if isCompanyMember(companyId) || isMasterAdmin();
-        allow create: if isNarucilacOf(companyId);
-        allow update: if isAdminOf(companyId) || isNarucilacOf(companyId) || isIsporucilacOf(companyId);
+        allow create: if isNarucilacOf(companyId) && request.resource.data.createdByUid == request.auth.uid;
+        allow update: if (isAdminOf(companyId) || isIsporucilacOf(companyId)
+                          || (isNarucilacOf(companyId) && resource.data.createdByUid == request.auth.uid))
+                      && !changedKeys().hasAny(['createdByUid']);
         allow delete: if canDeleteOrder(companyId, orderId);
 
         match /items/{itemId} {
           allow read: if isCompanyMember(companyId);
-          allow write: if isCompanyMember(companyId);
+          allow write: if canWriteOrderData(companyId, orderId);
         }
         match /purchases/{purchaseId} {
           allow read: if isCompanyMember(companyId);
-          allow write: if isCompanyMember(companyId);
+          allow write: if canWriteOrderData(companyId, orderId);
         }
         match /invoices/{invoiceId} {
           allow read: if isCompanyMember(companyId);
@@ -274,21 +284,21 @@ service cloud.firestore {
         }
         match /deliveryLocations/{locId} {
           allow read: if isCompanyMember(companyId);
-          allow write: if isCompanyMember(companyId);
+          allow write: if canWriteOrderData(companyId, orderId);
         }
         match /claims/{claimId} {
           allow read: if isCompanyMember(companyId);
-          allow write: if isCompanyMember(companyId);
+          allow write: if canWriteOrderData(companyId, orderId);
         }
         match /messages/{msgId} {
           allow read: if isCompanyMember(companyId);
-          allow create: if isCompanyMember(companyId);
+          allow create: if isCompanyMember(companyId) && request.resource.data.fromUid == request.auth.uid;
           // Delete samo kao deo brisanja cele narudžbine (vidi orders.js — deleteOrder)
           allow delete: if canDeleteOrder(companyId, orderId);
         }
         match /attachments/{attId} {
           allow read: if isCompanyMember(companyId);
-          allow create: if isCompanyMember(companyId);
+          allow create: if canWriteOrderData(companyId, orderId);
           // Delete samo kao deo brisanja cele narudžbine (vidi orders.js — deleteOrder)
           allow delete: if canDeleteOrder(companyId, orderId);
         }
